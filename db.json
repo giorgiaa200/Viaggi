@@ -1,0 +1,71 @@
+{
+  "countries": [
+    {
+      "id": "1",
+      "name": "Italia"
+    },
+    {
+      "id": "2",
+      "name": "Giappone"
+    },
+    {
+      "id": "3",
+      "name": "Spagna"
+    },
+    {
+      "id": "4",
+      "name": "Francia"
+    },
+    {
+      "id": "5",
+      "name": "Regno Unito"
+    },
+    {
+      "id": "6",
+      "name": "Stati Uniti"
+    },
+    {
+      "id": "7",
+      "name": "Portogallo"
+    },
+    {
+      "id": "8",
+      "name": "Germania"
+    },
+    {
+      "id": "9",
+      "name": "Paesi Bassi"
+    },
+    {
+      "id": "10",
+      "name": "Grecia"
+    },
+    {
+      "id": "11",
+      "name": "Svizzera"
+    },
+    {
+      "id": "12",
+      "name": "Canada"
+    },
+    {
+      "id": "13",
+      "name": "Marocco"
+    },
+    {
+      "id": "14",
+      "name": "Thailandia"
+    }
+  ],
+  "destinations": [
+    {
+      "id": "fIYLPsiHrl8",
+      "city": "berlino",
+      "nights": 5,
+      "budget": 2000,
+      "visited": true,
+      "countryId": "8"
+    }
+  ],
+  "$schema": "./node_modules/json-server/schema.json"
+}
