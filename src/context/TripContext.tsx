@@ -20,17 +20,43 @@ function normalizeCity(city: string): string {
   return city.trim().toLowerCase();
 }
 
+function buildDestinationSignature(destination: Destination): string {
+  return `${normalizeCity(destination.city)}|${destination.nights}|${destination.budget}`;
+}
+
+function isSameDestination(a: Destination, b: Destination): boolean {
+  if (String(a.id) === String(b.id)) return true;
+  const cityA = normalizeCity(a.city);
+  const cityB = normalizeCity(b.city);
+  return (
+    cityA !== "" &&
+    cityA === cityB &&
+    a.nights === b.nights &&
+    a.budget === b.budget
+  );
+}
+
+// BUG METE VISITATE: le mete con item.visited === true non rientrano nel viaggio
+// né nel calcolo di notti e budget totali, così non compaiono "Nel viaggio" senza
+// contribuire ai totali in alto.
 function deduplicateTrip(items: Destination[]): Destination[] {
   const seenIds = new Set<string>();
-  const seenCities = new Set<string>();
+  const seenSignatures = new Set<string>();
   const unique: Destination[] = [];
 
   for (const item of items) {
+    if (item.visited) continue;
+
     const idKey = String(item.id);
     const cityKey = normalizeCity(item.city);
-    if (!seenIds.has(idKey) && (!cityKey || !seenCities.has(cityKey))) {
+    const signatureKey = cityKey ? buildDestinationSignature(item) : "";
+
+    if (
+      !seenIds.has(idKey) &&
+      (!signatureKey || !seenSignatures.has(signatureKey))
+    ) {
       seenIds.add(idKey);
-      if (cityKey) seenCities.add(cityKey);
+      if (signatureKey) seenSignatures.add(signatureKey);
       unique.push(item);
     }
   }
@@ -61,14 +87,11 @@ const TripProvider = ({ children }: TripProviderProps) => {
   }, [trip]);
 
   function addToTrip(destination: Destination) {
-    const targetId = String(destination.id);
-    const targetCity = normalizeCity(destination.city);
+    if (destination.visited) return;
 
     setTrip((prev) => {
-      const alreadyExists = prev.some(
-        (item) =>
-          String(item.id) === targetId ||
-          (targetCity !== "" && normalizeCity(item.city) === targetCity)
+      const alreadyExists = prev.some((item) =>
+        isSameDestination(item, destination)
       );
       if (alreadyExists) return prev;
       return [...prev, destination];
@@ -82,9 +105,14 @@ const TripProvider = ({ children }: TripProviderProps) => {
 
   function updateInTrip(destination: Destination) {
     const targetId = String(destination.id);
-    setTrip((prev) =>
-      prev.map((item) => (String(item.id) === targetId ? destination : item))
-    );
+    setTrip((prev) => {
+      if (destination.visited) {
+        return prev.filter((item) => String(item.id) !== targetId);
+      }
+      return prev.map((item) =>
+        String(item.id) === targetId ? destination : item
+      );
+    });
   }
 
   let totalNights = 0;

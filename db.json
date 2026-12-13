@@ -59,12 +59,28 @@
   ],
   "destinations": [
     {
-      "id": "fIYLPsiHrl8",
-      "city": "berlino",
+      "city": "Roma",
+      "nights": 5,
+      "budget": 2000,
+      "visited": false,
+      "countryId": "1",
+      "id": "Zsk9gzmxMAE"
+    },
+    {
+      "id": "1E4PtSMNV9k",
+      "city": "Roma",
       "nights": 5,
       "budget": 2000,
       "visited": true,
-      "countryId": "8"
+      "countryId": "1"
+    },
+    {
+      "city": "tokyo",
+      "nights": 10,
+      "budget": 18000,
+      "visited": false,
+      "countryId": "2",
+      "id": "_pnIVY-IzsE"
     }
   ],
   "$schema": "./node_modules/json-server/schema.json"

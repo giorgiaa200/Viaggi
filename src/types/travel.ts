@@ -1,4 +1,4 @@
-// src/types/travel.ts
+
 export interface Country {
   id: string;
   name: string;

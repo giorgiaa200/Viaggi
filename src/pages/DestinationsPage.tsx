@@ -9,39 +9,51 @@ type SortField = "default" | "city-asc" | "city-desc" | "budget-asc" | "budget-d
 
 const PAGE_SIZE = 10;
 
-function parseDestinationsArray(raw: unknown): Destination[] {
-  if (Array.isArray(raw)) {
-    return raw as Destination[];
-  }
-  if (
-    raw &&
-    typeof raw === "object" &&
-    "data" in raw &&
-    Array.isArray((raw as { data: unknown }).data)
-  ) {
-    return (raw as { data: Destination[] }).data;
-  }
-  return [];
-}
+type PaginatedDestinationsResponse = {
+  data?: unknown;
+  pages?: unknown;
+};
 
-function sortDestinations(items: Destination[], sortParam: SortField): Destination[] {
-  const copy = [...items];
+// BUG METE VISITATE: le mete già visitate (destination.visited === true) non si
+// possono aggiungere al viaggio e vengono rimosse dal viaggio se risultano già inserite.
+function buildSortParam(sortParam: SortField): string | null {
   switch (sortParam) {
     case "city-asc":
-      return copy.sort((a, b) =>
-        a.city.localeCompare(b.city, "it", { sensitivity: "base" })
-      );
+      return "city";
     case "city-desc":
-      return copy.sort((a, b) =>
-        b.city.localeCompare(a.city, "it", { sensitivity: "base" })
-      );
+      return "-city";
     case "budget-asc":
-      return copy.sort((a, b) => Number(a.budget) - Number(b.budget));
+      return "budget";
     case "budget-desc":
-      return copy.sort((a, b) => Number(b.budget) - Number(a.budget));
+      return "-budget";
     default:
-      return copy;
+      return null;
   }
+}
+
+function parsePagedDestinations(raw: unknown, fallbackPage: number): {
+  items: Destination[];
+  totalPages: number;
+} {
+  if (Array.isArray(raw)) {
+    const items = raw as Destination[];
+    return {
+      items,
+      totalPages: Math.max(1, Math.ceil(items.length / PAGE_SIZE)),
+    };
+  }
+
+  if (raw && typeof raw === "object") {
+    const paged = raw as PaginatedDestinationsResponse;
+    const items = Array.isArray(paged.data) ? (paged.data as Destination[]) : [];
+    const serverPages =
+      typeof paged.pages === "number" && Number.isFinite(paged.pages) && paged.pages >= 1
+        ? Math.floor(paged.pages)
+        : Math.max(1, fallbackPage);
+    return { items, totalPages: serverPages };
+  }
+
+  return { items: [], totalPages: 1 };
 }
 
 const DestinationsPage = () => {
@@ -56,7 +68,8 @@ const DestinationsPage = () => {
   const [listState, setListState] = useState({
     loading: true,
     error: false,
-    allDestinations: [] as Destination[],
+    destinations: [] as Destination[],
+    totalPages: 1,
   });
   const [countries, setCountries] = useState<Country[]>([]);
   const [errorMessage, setErrorMessage] = useState("");
@@ -87,39 +100,52 @@ const DestinationsPage = () => {
 
     for (const serverDest of serverDestinations) {
       const existing = trip.find((item) => String(item.id) === String(serverDest.id));
-      if (
-        existing &&
-        (existing.nights !== serverDest.nights ||
-          existing.budget !== serverDest.budget ||
-          existing.visited !== serverDest.visited ||
-          existing.city !== serverDest.city ||
-          existing.countryId !== serverDest.countryId)
+      if (!existing) continue;
+
+      if (serverDest.visited) {
+        removeFromTrip(String(serverDest.id));
+      } else if (
+        existing.nights !== serverDest.nights ||
+        existing.budget !== serverDest.budget ||
+        existing.visited !== serverDest.visited ||
+        existing.city !== serverDest.city ||
+        existing.countryId !== serverDest.countryId
       ) {
         updateInTrip(serverDest);
       }
     }
   }
 
-  async function loadDestinations() {
+  async function loadDestinations(targetPage = pageParam, targetSort = sortParam) {
     setListState((prev) => ({ ...prev, loading: true, error: false }));
 
+    const params = new URLSearchParams();
+    const sortField = buildSortParam(targetSort);
+    if (sortField) {
+      params.set("_sort", sortField);
+    }
+    params.set("_page", String(targetPage));
+    params.set("_per_page", String(PAGE_SIZE));
+
     try {
-      const res = await fetch(`${env.backendUrl}/destinations`);
+      const res = await fetch(`${env.backendUrl}/destinations?${params.toString()}`);
       if (!res.ok) throw new Error();
       const raw: unknown = await res.json();
-      const items = parseDestinationsArray(raw);
+      const { items, totalPages } = parsePagedDestinations(raw, targetPage);
 
       setListState({
         loading: false,
         error: false,
-        allDestinations: items,
+        destinations: items,
+        totalPages,
       });
       syncTripWithServer(items);
     } catch {
       setListState({
         loading: false,
         error: true,
-        allDestinations: [],
+        destinations: [],
+        totalPages: 1,
       });
     }
   }
@@ -137,12 +163,12 @@ const DestinationsPage = () => {
 
   async function onDeleteDestination(destinationToDelete: Destination) {
     setErrorMessage("");
-    const previousDestinations = listState.allDestinations;
+    const previousDestinations = listState.destinations;
     const wasInTrip = trip.some((item) => String(item.id) === String(destinationToDelete.id));
 
     setListState((prev) => ({
       ...prev,
-      allDestinations: prev.allDestinations.filter(
+      destinations: prev.destinations.filter(
         (item) => String(item.id) !== String(destinationToDelete.id)
       ),
     }));
@@ -155,10 +181,11 @@ const DestinationsPage = () => {
         method: "DELETE",
       });
       if (!res.ok) throw new Error();
+      await loadDestinations(pageParam, sortParam);
     } catch {
       setListState((prev) => ({
         ...prev,
-        allDestinations: previousDestinations,
+        destinations: previousDestinations,
       }));
       if (wasInTrip) {
         addToTrip(destinationToDelete);
@@ -171,9 +198,12 @@ const DestinationsPage = () => {
 
   useEffect(() => {
     document.title = "Viaggi";
-    void loadDestinations();
     void loadCountries();
   }, []);
+
+  useEffect(() => {
+    void loadDestinations(pageParam, sortParam);
+  }, [pageParam, sortParam]);
 
   function getCountryName(countryId: string) {
     return (
@@ -184,7 +214,7 @@ const DestinationsPage = () => {
 
   const normalizedCity = cityQuery.trim().toLowerCase();
 
-  const filteredDestinations = listState.allDestinations.filter((item) => {
+  const visibleDestinations = listState.destinations.filter((item) => {
     const matchesCity =
       !normalizedCity || item.city.toLowerCase().includes(normalizedCity);
     const matchesCountry =
@@ -192,14 +222,10 @@ const DestinationsPage = () => {
     return matchesCity && matchesCountry;
   });
 
-  const sortedDestinations = sortDestinations(filteredDestinations, sortParam);
-  const totalPages = Math.max(1, Math.ceil(sortedDestinations.length / PAGE_SIZE));
-  const safePage = Math.min(pageParam, totalPages);
-  const startIndex = (safePage - 1) * PAGE_SIZE;
-  const visibleDestinations = sortedDestinations.slice(startIndex, startIndex + PAGE_SIZE);
+  const safePage = Math.min(pageParam, listState.totalPages);
 
   function handlePageChange(nextPage: number) {
-    const targetPage = Math.min(Math.max(1, nextPage), totalPages);
+    const targetPage = Math.min(Math.max(1, nextPage), listState.totalPages);
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
       if (targetPage <= 1) {
@@ -300,7 +326,7 @@ const DestinationsPage = () => {
           <button
             type="button"
             onClick={() => {
-              void loadDestinations();
+              void loadDestinations(pageParam, sortParam);
               void loadCountries();
             }}
             className="inline-flex items-center gap-2 rounded-xl bg-red-600 hover:bg-red-700 text-white px-4 py-2 text-sm font-medium transition"
@@ -352,7 +378,14 @@ const DestinationsPage = () => {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    {inTrip ? (
+                    {destination.visited ? (
+                      <span
+                        title="Le mete già visitate non possono essere aggiunte al viaggio"
+                        className="rounded-xl border border-slate-400 bg-slate-300/70 text-slate-600 px-3 py-1.5 text-sm font-medium cursor-not-allowed select-none"
+                      >
+                        Già visitata
+                      </span>
+                    ) : inTrip ? (
                       <button
                         type="button"
                         onClick={() => removeFromTrip(String(destination.id))}
@@ -401,12 +434,12 @@ const DestinationsPage = () => {
             </button>
 
             <span className="text-sm font-medium text-slate-900">
-              Pagina {safePage} di {totalPages}
+              Pagina {safePage} di {listState.totalPages}
             </span>
 
             <button
               type="button"
-              disabled={safePage >= totalPages}
+              disabled={safePage >= listState.totalPages}
               onClick={() => handlePageChange(safePage + 1)}
               className="rounded-xl border border-slate-300 bg-white px-3.5 py-1.5 text-sm font-medium text-slate-900 disabled:opacity-40"
             >

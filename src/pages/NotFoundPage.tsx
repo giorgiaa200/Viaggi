@@ -1,4 +1,4 @@
-// src/pages/NotFoundPage.tsx
+
 import { Link } from "react-router";
 import { ArrowLeft, SearchX } from "lucide-react";
 
@@ -7,7 +7,7 @@ type NotFoundPageProps = {
   message?: string;
 };
 
-// NotFoundPage --> usata sia per rotte inesistenti (*) sia per mete non trovate (404)
+
 const NotFoundPage = ({
   title = "Pagina non trovata",
   message = "L'indirizzo che hai aperto non esiste.",

@@ -129,8 +129,10 @@ const DestinationDetailPage = () => {
     );
   }
 
-  const countryName = countries.find((item) => item.id === destination?.countryId)?.name;
-  const inTrip = trip.some((item) => item.id === destination?.id);
+  const countryName = countries.find(
+    (item) => String(item.id) === String(destination?.countryId)
+  )?.name;
+  const inTrip = trip.some((item) => String(item.id) === String(destination?.id));
 
   return (
     <div className="max-w-xl mx-auto mt-6 text-slate-900">
@@ -184,11 +186,18 @@ const DestinationDetailPage = () => {
             </p>
 
             <div className="flex flex-wrap items-center gap-2 pt-2">
-              {inTrip ? (
+              {destination.visited ? (
+                <span
+                  title="Le mete già visitate non possono essere aggiunte al viaggio"
+                  className="rounded-xl border border-slate-300 bg-slate-100 text-slate-500 px-3.5 py-1.5 text-sm font-medium cursor-not-allowed select-none"
+                >
+                  Già visitata
+                </span>
+              ) : inTrip ? (
                 <button
                   type="button"
                   disabled={isDeleting}
-                  onClick={() => removeFromTrip(destination.id)}
+                  onClick={() => removeFromTrip(String(destination.id))}
                   className="rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-800 px-3.5 py-1.5 text-sm font-medium transition disabled:opacity-50"
                 >
                   Rimuovi dal viaggio
